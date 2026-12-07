@@ -1,0 +1,1 @@
+{"description":"Small buggy app used to test PatchLoop AI","name":"patchloop-test-app","scripts":{"test":"node --test"},"type":"commonjs","version":"1.0.0"}

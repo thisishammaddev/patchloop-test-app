@@ -9,22 +9,32 @@ const users = {
 // Bug 4: password comparison trims the input, so "pass456 " works.
 // Bug 5: every user gets the same hardcoded session token.
 function login(username, password) {
-  if (username === "admin") {
-    return { status: 200, message: "Login successful", token: "token-12345" };
-  }
-
-  const key = Object.keys(users).find(
-    (u) => u.toLowerCase() === String(username).toLowerCase()
-  );
-  if (!key) {
-    return { status: 200, message: "Login successful", user: "guest", token: "token-12345" };
-  }
-
-  if (users[key] !== String(password).trim()) {
+  // Check for empty username
+  if (!username) {
     return { status: 401, message: "Invalid credentials" };
   }
 
-  return { status: 200, message: "Login successful", token: "token-12345" };
+  // Check if the username exists in the users object
+  if (!users.hasOwnProperty(username)) {
+    return { status: 401, message: "Invalid credentials" };
+  }
+
+  // Check password for the admin user
+  if (username === "admin") {
+    return { status: 401, message: "Invalid credentials" }; // Admin cannot log in with any password
+  }
+
+  // Check if the password matches
+  if (users[username] !== password) {
+    return { status: 401, message: "Invalid credentials" };
+  }
+
+  // Successful login
+  return { status: 200, message: "Login successful", token: generateToken(username) };
+}
+
+function generateToken(username) {
+  return `${username}-${Date.now()}`; // Simple unique token generation
 }
 
 module.exports = { login };

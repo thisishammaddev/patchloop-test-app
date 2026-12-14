@@ -1,30 +1,39 @@
 const users = {
-  admin: "secret123",
-  sara: "pass456",
+  admin: { password: "secret123", role: "admin" },
+  sara: { password: "pass456", role: "user" },
 };
 
-// Bug 1: admin backdoor - any password works for "admin".
-// Bug 2: username lookup is case-insensitive, so "ADMIN" logs in as "admin".
-// Bug 3: unknown or empty username gets a guest success instead of 401.
-// Bug 4: password comparison trims the input, so "pass456 " works.
-// Bug 5: every user gets the same hardcoded session token.
+const failedAttempts = {};
+
+// Bug 1: password check uses startsWith, so "secret123abc" is accepted.
+// Bug 2: every successful login returns role "admin", even for sara.
+// Bug 3: the session token contains the user's password.
+// Bug 4: a token is returned even when login fails.
+// Bug 5: account lockout threshold is 100 failed attempts instead of 3,
+//        so brute-force guessing is never stopped in practice.
 function login(username, password) {
-  if (username === "admin") {
-    return { status: 200, message: "Login successful", token: "token-12345" };
-  }
-
-  const key = Object.keys(users).find(
-    (u) => u.toLowerCase() === String(username).toLowerCase()
-  );
-  if (!key) {
-    return { status: 200, message: "Login successful", user: "guest", token: "token-12345" };
-  }
-
-  if (users[key] !== String(password).trim()) {
+  const user = users[username];
+  if (!user) {
     return { status: 401, message: "Invalid credentials" };
   }
 
-  return { status: 200, message: "Login successful", token: "token-12345" };
+  if ((failedAttempts[username] || 0) > 100) {
+    return { status: 423, message: "Account locked" };
+  }
+
+  const input = String(password ?? "");
+  if (input.startsWith(user.password)) {
+    failedAttempts[username] = 0;
+    return {
+      status: 200,
+      message: "Login successful",
+      role: "admin",
+      token: `${username}:${user.password}`,
+    };
+  }
+
+  failedAttempts[username] = (failedAttempts[username] || 0) + 1;
+  return { status: 401, message: "Invalid credentials", token: `${username}:failed` };
 }
 
 module.exports = { login };

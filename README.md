@@ -21,18 +21,20 @@ npm test
 
 No dependencies to install. Node.js 18+ is enough (`npm test` runs `node --test`).
 
-## The 5 bugs (round 3)
+## The 5 bugs (round 4)
 
 All bugs are in `src/auth.js`:
 
-1. **Prefix password accepted** — `secret123abc` logs in as admin because
-   the check uses `startsWith` instead of exact matching.
-2. **Everyone is admin** — sara's login returns role `admin` instead of `user`.
-3. **Token contains the password** — the session token is `username:password`.
-4. **Token on failed login** — a wrong password returns 401 but still
-   includes a token.
-5. **Lockout never triggers** — the account only locks after 100 failed
-   attempts instead of 3, so password guessing is never stopped.
+1. **Username enumeration** — unknown user gets `User not found` while a
+   wrong password gets `Invalid credentials`, so attackers can discover
+   which usernames exist.
+2. **Token lives 100 years** — session `expiresAt` is a century away
+   instead of 1 hour.
+3. **Logout does nothing** — the session is never deleted, so the token
+   keeps working after logout.
+4. **Weak passwords accepted** — `register` accepts `123`.
+5. **Account takeover** — `register` overwrites an existing username, so
+   anyone can re-register `admin` with their own password.
 
 ## Expected test result
 
@@ -41,11 +43,12 @@ bug it catches.
 
 ## Issue text for IssueToPR
 
-Title: Login has 5 bugs: prefix password, everyone admin, password in token, token on failure, lockout at 100
+Title: Auth has 5 bugs: username enumeration, 100-year token, logout keeps session, weak passwords, register overwrites admin
 
 Body: Fix all 5 bugs in src/auth.js so every test in test/auth.test.js
-passes: the password check must be exact, so secret123abc returns 401;
-sara must get role user, not admin; the session token must never contain
-the password; a failed login must return no token; and the account must
-lock with status 423 Account locked after 3 failed attempts, even if the
-next password is correct.
+passes: unknown user and wrong password must both return 401 with the
+generic message Invalid credentials; the session token must expire within
+1 hour; logout must delete the session so getSession returns null after
+logout; register must reject passwords shorter than 8 characters with
+status 400; and register must return 409 when the username already exists
+instead of overwriting the account.

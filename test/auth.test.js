@@ -1,11 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { login, register, logout, getSession } = require("../src/auth");
+const { login, getUser, updateProfile, resetPassword, deleteUser } = require("../src/auth");
 
 test("correct password returns 200", () => {
   const res = login("admin", "secret123");
   assert.equal(res.status, 200);
-  assert.equal(res.message, "Login successful");
   assert.ok(res.token);
 });
 
@@ -15,54 +14,53 @@ test("wrong password returns 401 with a generic message", () => {
   assert.equal(res.message, "Invalid credentials");
 });
 
-test("register a new user then login works", () => {
-  const reg = register("newuser", "strongpass1");
-  assert.equal(reg.status, 201);
-  const res = login("newuser", "strongpass1");
+test("getUser returns username and email", () => {
+  const res = getUser("sara");
   assert.equal(res.status, 200);
+  assert.equal(res.user.username, "sara");
+  assert.equal(res.user.email, "sara@test.com");
 });
 
-test("getSession returns the username for a valid token", () => {
-  const res = login("sara", "pass456");
+test("updateProfile can change the display name", () => {
+  const res = updateProfile("sara", { name: "Sara Khan" });
   assert.equal(res.status, 200);
-  assert.deepEqual(getSession(res.token), { username: "sara" });
+  assert.equal(getUser("sara").user.name, "Sara Khan");
 });
 
-test("logout returns 200", () => {
-  const res = login("sara", "pass456");
-  const out = logout(res.token);
-  assert.equal(out.status, 200);
+test("resetPassword with the correct old password works", () => {
+  const res = resetPassword("sara", "pass456", "newpass456");
+  assert.equal(res.status, 200);
+  assert.equal(login("sara", "newpass456").status, 200);
 });
 
-test("unknown user gets the same generic message as wrong password", () => {
-  const res = login("nobody", "whatever");
+test("getUser never returns the password", () => {
+  const res = getUser("admin");
+  assert.equal(res.status, 200);
+  assert.equal(res.user.password, undefined);
+  assert.ok(!JSON.stringify(res).includes("secret123"));
+});
+
+test("updateProfile cannot change the role", () => {
+  updateProfile("sara", { role: "admin" });
+  assert.equal(getUser("sara").user.role, "user");
+});
+
+test("updateProfile rejects an invalid email", () => {
+  const res = updateProfile("sara", { email: "not-an-email" });
+  assert.equal(res.status, 400);
+  assert.equal(getUser("sara").user.email, "sara@test.com");
+});
+
+test("resetPassword requires the correct old password", () => {
+  const res = resetPassword("admin", "wrong-old-password", "hacked123");
   assert.equal(res.status, 401);
-  assert.equal(res.message, "Invalid credentials");
+  assert.equal(login("admin", "secret123").status, 200);
 });
 
-test("session token expires within 1 hour", () => {
-  const res = login("admin", "secret123");
-  assert.equal(res.status, 200);
-  const lifetime = res.expiresAt - Date.now();
-  assert.ok(lifetime > 0);
-  assert.ok(lifetime <= 60 * 60 * 1000 + 5000);
-});
-
-test("logout invalidates the session token", () => {
-  const res = login("sara", "pass456");
-  assert.equal(res.status, 200);
-  logout(res.token);
-  assert.equal(getSession(res.token), null);
-});
-
-test("register rejects weak passwords shorter than 8 characters", () => {
-  const reg = register("weakuser", "123");
-  assert.equal(reg.status, 400);
-});
-
-test("register cannot overwrite an existing username", () => {
-  const reg = register("admin", "hackedpass");
-  assert.equal(reg.status, 409);
-  const res = login("admin", "secret123");
-  assert.equal(res.status, 200);
+test("only an admin can delete a user", () => {
+  const sara = login("sara", "newpass456");
+  assert.equal(sara.status, 200);
+  const res = deleteUser(sara.token, "admin");
+  assert.equal(res.status, 403);
+  assert.equal(getUser("admin").status, 200);
 });

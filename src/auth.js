@@ -1,46 +1,69 @@
 const users = {
-  admin: "secret123",
-  sara: "pass456",
+  admin: { password: "secret123", role: "admin", email: "admin@test.com", name: "Admin" },
+  sara: { password: "pass456", role: "user", email: "sara@test.com", name: "Sara" },
 };
 
 const sessions = new Map();
 let counter = 0;
 
-// Bug 1: Fix username enumeration
+// Bug 1: getUser returns the user's password in the profile.
+// Bug 2: updateProfile copies every field, so sara can set her own
+//        role to "admin" (mass assignment / privilege escalation).
+// Bug 3: updateProfile accepts invalid emails like "not-an-email".
+// Bug 4: resetPassword ignores the old password, so anyone who knows a
+//        username can reset that account's password.
+// Bug 5: deleteUser ignores who is asking, so any user can delete admin.
 function login(username, password) {
-  if (!users[username] || users[username] !== password) {
+  const user = users[username];
+  if (!user || user.password !== password) {
     return { status: 401, message: "Invalid credentials" };
   }
   const token = `tok-${++counter}`;
-  const expiresAt = Date.now() + 60 * 60 * 1000; // Bug 2: Set expiration to 1 hour
-  sessions.set(token, { username, expiresAt });
-  return { status: 200, message: "Login successful", token, expiresAt };
+  sessions.set(token, username);
+  return { status: 200, message: "Login successful", token };
 }
 
-// Bug 4: Enforce password length
-function register(username, password) {
-  if (password.length < 8) {
-    return { status: 400, message: "Password must be at least 8 characters long" };
+function getUser(username) {
+  const user = users[username];
+  if (!user) {
+    return { status: 404, message: "User not found" };
   }
-  if (users[username]) {
-    return { status: 409, message: "Username already exists" }; // Bug 5: Prevent overwriting
+  return {
+    status: 200,
+    user: {
+      username,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      password: user.password,
+    },
+  };
+}
+
+function updateProfile(username, changes) {
+  const user = users[username];
+  if (!user) {
+    return { status: 404, message: "User not found" };
   }
-  users[username] = password;
-  return { status: 201, message: "Registered" };
+  Object.assign(user, changes);
+  return { status: 200, message: "Profile updated" };
 }
 
-// Bug 3: Fix logout functionality
-function logout(token) {
-  sessions.delete(token); // Delete the session
-  return { status: 200, message: "Logged out" };
-}
-
-function getSession(token) {
-  const session = sessions.get(token);
-  if (session && session.expiresAt > Date.now()) { // Check token expiration
-    return { username: session.username };
+function resetPassword(username, oldPassword, newPassword) {
+  const user = users[username];
+  if (!user) {
+    return { status: 404, message: "User not found" };
   }
-  return null;
+  user.password = newPassword;
+  return { status: 200, message: "Password reset" };
 }
 
-module.exports = { login, register, logout, getSession };
+function deleteUser(requesterToken, username) {
+  if (!users[username]) {
+    return { status: 404, message: "User not found" };
+  }
+  delete users[username];
+  return { status: 200, message: "User deleted" };
+}
+
+module.exports = { login, getUser, updateProfile, resetPassword, deleteUser };

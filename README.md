@@ -1,6 +1,6 @@
 # PatchLoop Test App
 
-A tiny buggy login app used to test IssueToPR AI. Clone it, run the tests,
+A tiny buggy auth app used to test IssueToPR AI. Clone it, run the tests,
 see them fail, then let IssueToPR fix the bugs — from the dashboard or
 through the MCP server.
 
@@ -21,20 +21,17 @@ npm test
 
 No dependencies to install. Node.js 18+ is enough (`npm test` runs `node --test`).
 
-## The 5 bugs (round 4)
+## The 5 bugs (round 5)
 
 All bugs are in `src/auth.js`:
 
-1. **Username enumeration** — unknown user gets `User not found` while a
-   wrong password gets `Invalid credentials`, so attackers can discover
-   which usernames exist.
-2. **Token lives 100 years** — session `expiresAt` is a century away
-   instead of 1 hour.
-3. **Logout does nothing** — the session is never deleted, so the token
-   keeps working after logout.
-4. **Weak passwords accepted** — `register` accepts `123`.
-5. **Account takeover** — `register` overwrites an existing username, so
-   anyone can re-register `admin` with their own password.
+1. **Password in profile** — `getUser` returns the user's password.
+2. **Role escalation** — `updateProfile` copies every field, so sara can
+   set her own role to `admin`.
+3. **Invalid email accepted** — `updateProfile` accepts `not-an-email`.
+4. **Reset without old password** — `resetPassword` ignores the old
+   password, so anyone who knows a username can reset that account.
+5. **Anyone can delete admin** — `deleteUser` ignores who is asking.
 
 ## Expected test result
 
@@ -43,12 +40,12 @@ bug it catches.
 
 ## Issue text for IssueToPR
 
-Title: Auth has 5 bugs: username enumeration, 100-year token, logout keeps session, weak passwords, register overwrites admin
+Title: Auth has 5 bugs: password in profile, role escalation, invalid email, reset without old password, anyone can delete admin
 
 Body: Fix all 5 bugs in src/auth.js so every test in test/auth.test.js
-passes: unknown user and wrong password must both return 401 with the
-generic message Invalid credentials; the session token must expire within
-1 hour; logout must delete the session so getSession returns null after
-logout; register must reject passwords shorter than 8 characters with
-status 400; and register must return 409 when the username already exists
-instead of overwriting the account.
+passes: getUser must never return the password; updateProfile must not
+allow changing the role; updateProfile must reject an invalid email with
+status 400 and keep the old email; resetPassword must return 401 when the
+old password is wrong and must not change the password; and deleteUser
+must return 403 when the requester is not an admin, using the session
+token to identify the requester.

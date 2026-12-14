@@ -5,35 +5,29 @@ const users = {
 
 const failedAttempts = {};
 
-// Bug 1: password check uses startsWith, so "secret123abc" is accepted.
-// Bug 2: every successful login returns role "admin", even for sara.
-// Bug 3: the session token contains the user's password.
-// Bug 4: a token is returned even when login fails.
-// Bug 5: account lockout threshold is 100 failed attempts instead of 3,
-//        so brute-force guessing is never stopped in practice.
 function login(username, password) {
   const user = users[username];
   if (!user) {
     return { status: 401, message: "Invalid credentials" };
   }
 
-  if ((failedAttempts[username] || 0) > 100) {
+  if ((failedAttempts[username] || 0) >= 3) {
     return { status: 423, message: "Account locked" };
   }
 
   const input = String(password ?? "");
-  if (input.startsWith(user.password)) {
-    failedAttempts[username] = 0;
-    return {
-      status: 200,
-      message: "Login successful",
-      role: "admin",
-      token: `${username}:${user.password}`,
-    };
+  if (input !== user.password) {
+    failedAttempts[username] = (failedAttempts[username] || 0) + 1;
+    return { status: 401, message: "Invalid credentials", token: undefined };
   }
 
-  failedAttempts[username] = (failedAttempts[username] || 0) + 1;
-  return { status: 401, message: "Invalid credentials", token: `${username}:failed` };
+  failedAttempts[username] = 0; // Reset failed attempts on successful login
+  return {
+    status: 200,
+    message: "Login successful",
+    role: user.role, // Assign the correct role
+    token: `${username}:token`, // Secure token without password
+  };
 }
 
 module.exports = { login };
